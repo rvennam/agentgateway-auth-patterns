@@ -1,0 +1,67 @@
+chart=v2026.12.1 gateway=http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080 idp=http://brokered-keycloak.agentgateway-system.svc.cluster.local:8080/realms/downstream-mcp
+controller image: us-docker.pkg.dev/solo-public/enterprise-agentgateway/enterprise-agentgateway-controller:2026.12.1
+keycloak ready
+mcp server ready
+client pod ready
+issuer configured: downstream client_id=agw-issuer secret=yes
+
+== no /oauth-issuer route
+  GET /oauth-issuer/callback/downstream -> 404
+
+== issuer metadata through the gateway (AgentgatewayBackend route)
+  {"authorization_endpoint":"http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/oauth-issuer/authorize","token_endpoint":"http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/oauth-issuer/token","registration_endpoint":"http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/oauth-issuer/register"}
+
+== A. route via AgentgatewayBackend + EnterpriseAgentgatewayBackend resource + confidential IdP client
+  no token            : 401
+  protected-resource  : {"resource":"http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/mcp","authorization_servers":["http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/mcp"]}
+  AS metadata         : {"issuer":"http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/mcp","authorization_endpoint":"http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/oauth-issuer/authorize","token_endpoint":"http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/oauth-issuer/token","registration_endpoint":"http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/oauth-issuer/register"}
+  /register           : client_id=agw-issuer client_secret_returned=no {}
+  /authorize          : 302 -> http://brokered-keycloak.agentgateway-system.svc.cluster.local:8080/re  pkce_sent_to_idp=yes
+  IdP redirects to    : http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/oauth-issuer/callback/downstream?code=...
+  callback hop 1      : 307 -> http://localhost:6274/oauth/callback
+  /token              : {"token_type":"Bearer","expires_in":300,"has_refresh":true}
+  token claims        : {"iss":"http://brokered-keycloak.agentgateway-system.svc.cluster.local:8080/realms/downstream-mcp","aud":"agw-issuer","azp":"agw-issuer","preferred_username":"alice"}
+  MCP initialize      : 200 "serverInfo":{"name":"mcp-servers/everything","title":"Everything Reference Server","version":"1.0.0"}
+RESULT=PASS
+   -> as expected (PASS)
+
+== B. same issuer, MCP resource declared on a plain AgentgatewayBackend
+  no token            : 401
+  protected-resource  : {"resource":"http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/mcp-oss","authorization_servers":["http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/mcp-oss"]}
+  AS metadata         : {"issuer":"http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/mcp-oss","authorization_endpoint":"http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/oauth-issuer/authorize","token_endpoint":"http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/oauth-issuer/token","registration_endpoint":"http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/oauth-issuer/register"}
+  /register           : client_id=agw-issuer client_secret_returned=no {}
+  /authorize          : 400 ->   pkce_sent_to_idp=no
+  /authorize body     : {"error":"invalid_request","error_description":"invalid authorization request"}
+RESULT=FAIL(authorize)
+   -> as expected (FAIL)
+
+== C. route via direct Service backendRef (same namespace as the controller)
+  no token            : 401
+  protected-resource  : {"resource":"http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/mcp","authorization_servers":["http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/mcp"]}
+  AS metadata         : {"issuer":"http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/mcp","authorization_endpoint":"http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/oauth-issuer/authorize","token_endpoint":"http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/oauth-issuer/token","registration_endpoint":"http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/oauth-issuer/register"}
+  /register           : client_id=agw-issuer client_secret_returned=no {}
+  /authorize          : 302 -> http://brokered-keycloak.agentgateway-system.svc.cluster.local:8080/re  pkce_sent_to_idp=yes
+  IdP redirects to    : http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/oauth-issuer/callback/downstream?code=...
+  callback hop 1      : 307 -> http://localhost:6274/oauth/callback
+  /token              : {"token_type":"Bearer","expires_in":300,"has_refresh":true}
+  token claims        : {"iss":"http://brokered-keycloak.agentgateway-system.svc.cluster.local:8080/realms/downstream-mcp","aud":"agw-issuer","azp":"agw-issuer","preferred_username":"alice"}
+  MCP initialize      : 200 "serverInfo":{"name":"mcp-servers/everything","title":"Everything Reference Server","version":"1.0.0"}
+RESULT=PASS
+   -> as expected (PASS)
+issuer configured: downstream client_id=agw-public secret=none
+
+== D. PUBLIC downstream IdP client: no secret, IdP requires PKCE S256
+  no token            : 401
+  protected-resource  : {"resource":"http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/mcp","authorization_servers":["http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/mcp"]}
+  AS metadata         : {"issuer":"http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/mcp","authorization_endpoint":"http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/oauth-issuer/authorize","token_endpoint":"http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/oauth-issuer/token","registration_endpoint":"http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/oauth-issuer/register"}
+  /register           : client_id=agw-public client_secret_returned=no {}
+  /authorize          : 302 -> http://brokered-keycloak.agentgateway-system.svc.cluster.local:8080/re  pkce_sent_to_idp=yes
+  IdP redirects to    : http://agentgateway-proxy.agentgateway-system.svc.cluster.local:8080/oauth-issuer/callback/downstream?code=...
+  callback hop 1      : 307 -> http://localhost:6274/oauth/callback
+  /token              : {"token_type":"Bearer","expires_in":300,"has_refresh":true}
+  token claims        : {"iss":"http://brokered-keycloak.agentgateway-system.svc.cluster.local:8080/realms/downstream-mcp","aud":"agw-issuer","azp":"agw-public","preferred_username":"alice"}
+  MCP initialize      : 200 "serverInfo":{"name":"mcp-servers/everything","title":"Everything Reference Server","version":"1.0.0"}
+RESULT=PASS
+   -> as expected (PASS)
+
+== 11b-brokered-kind (v2026.12.1): PASS=5 FAIL=0

@@ -872,8 +872,8 @@ From an MCP client's perspective there is exactly one OAuth issuer: the gateway.
 
 | Variant | Solo docs name | After the user logs in at the IdP… | Token the MCP server receives | Extra config per backend |
 |---|---|---|---|---|
-| **A — Downstream-only** | [Downstream-only brokered login](https://docs.solo.io/agentgateway/latest/mcp/token-exchange/auth-only/overview/) | …the IdP-issued JWT goes to the client; nothing is exchanged | The IdP JWT (or a static service credential via `policies.auth`) | none |
-| **B — Chained (dual OAuth)** | [Brokered elicitation, chained flow](https://docs.solo.io/agentgateway/latest/mcp/token-exchange/elicitations/overview/) | …the issuer shows a consent page, runs a **second** OAuth flow at the upstream provider, and stores that token keyed on the user | The **upstream provider's** token, injected per request | `entElicitation.brokered.chainedAuth` + `entTokenExchange.solo.elicitation` |
+| **A — Downstream-only** | [Downstream-only login](https://docs.solo.io/agentgateway/kubernetes/latest/documentation/mcp/elicitation/brokered/downstream-only/overview/) | …the IdP-issued JWT goes to the client; nothing is exchanged | The IdP JWT (or a static service credential via `policies.auth`) | none |
+| **B — Chained (dual OAuth)** | [Brokered elicitation](https://docs.solo.io/agentgateway/kubernetes/latest/documentation/mcp/elicitation/brokered/about/) | …the issuer shows a consent page, runs a **second** OAuth flow at the upstream provider, and stores that token keyed on the user | The **upstream provider's** token, injected per request | `entElicitation.brokered.chainedAuth` + `entTokenExchange.solo.elicitation` |
 
 > **Eager, not lazy:** in both variants the OAuth work happens **at MCP connect time** — when the client first establishes the session — and every tool call inside it reuses the result. Contrast with [Double OAuth Flow](#double-oauth-flow-oidc--elicitation-enterprise) and [Elicitation](#elicitation-enterprise), where the user is prompted on demand through the Solo UI. See [Background: DCR and MCP](#background-dynamic-client-registration-and-mcp) for why gateway-brokered DCR exists.
 
@@ -881,12 +881,12 @@ From an MCP client's perspective there is exactly one OAuth issuer: the gateway.
 
 ### Shared setup: the issuer (Helm values)
 
-Both variants use the same controller-side configuration — the `tokenExchange` block (which starts the controller's port-7777 server hosting the issuer and the STS), the `KGW_OAUTH_ISSUER_CONFIG` env var, and an `HTTPRoute` for `/oauth-issuer` on each gateway.
+Both variants use the same controller-side configuration — the `tokenExchange` block (which starts the controller's port-7777 server hosting the issuer and the STS), the `KGW_OAUTH_ISSUER_CONFIG` env var, and an `HTTPRoute` for `/oauth-issuer` on each gateway. This follows the Solo docs' [brokered setup guide](https://docs.solo.io/agentgateway/kubernetes/latest/documentation/mcp/elicitation/brokered/setup); every issuer key is in the [OAuth issuer settings](https://docs.solo.io/agentgateway/kubernetes/latest/documentation/mcp/elicitation/brokered/issuer-settings/) reference.
 
 ```yaml
 tokenExchange:
   enabled: true
-  issuer: "enterprise-agentgateway.agentgateway-system.svc.cluster.local:7777"
+  issuer: "https://gateway.example.com/oauth-issuer"   # the public issuer URL, same value as gateway_config.base_url
   tokenExpiration: 24h
   maintenance:
     enabled: true                       # janitor for expired tokens / stale elicitations
@@ -896,7 +896,11 @@ tokenExchange:
       remoteConfig:
         url: "https://login.microsoftonline.com/<tenant>/discovery/v2.0/keys"
   actorValidators: [{validatorType: k8s}]
-  apiValidators:   [{validatorType: k8s}]     # all three validator lists are required at boot
+  apiValidators:                        # all three validator lists are required at boot
+    - validatorType: remote
+      issuer: "https://login.microsoftonline.com/<tenant>/v2.0"
+      remoteConfig:
+        url: "https://login.microsoftonline.com/<tenant>/discovery/v2.0/keys"
   database:                             # Variant B stores upstream tokens here; omit for SQLite (dev only)
     type: postgres
     postgres:
@@ -912,16 +916,17 @@ controller:
         "downstream_server": {
           "name": "down",
           "client_id": "<idp-client-id>",
-          "client_secret": "<idp-client-secret>",
+          "client_secret": "<idp-client-secret>",       // omit for a public (PKCE-only) IdP client
           "authorize_url": "https://login.microsoftonline.com/<tenant>/oauth2/v2.0/authorize",
           "token_url":     "https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token",
-          "redirect_uri":  "https://gateway.example.com/oauth-issuer/callback/downstream",
-          "scopes":        ["api://<idp-client-id>/agentgateway"]
+          "scopes":        ["openid", "api://<idp-client-id>/agentgateway"]
         },
         "incoming_clients": {
           "allowed_redirect_uris": [
             "http://localhost:6274/oauth/callback",
             "http://localhost:6274/oauth/callback/debug",
+            "http://127.0.0.1:6274/oauth/callback",
+            "http://127.0.0.1:6274/oauth/callback/debug",
             "vscode://solo.agentgateway/callback"
           ]
         },
@@ -934,11 +939,26 @@ controller:
       }
 ```
 
-> **Set `incoming_clients.allowed_redirect_uris`.** Without it the issuer accepts the shared client ID with *any* `redirect_uri`, so an authorization code could be sent to a destination you don't own; the controller logs a warning at startup when it is unset. Loopback `http://localhost` entries match regardless of port. MCP Inspector registers both `/oauth/callback` and `/oauth/callback/debug`, so list both.
+> **The IdP callback is derived, not configured.** The issuer builds it as `<gateway_config.base_url>/callback/downstream`, so `base_url` must be the exact public URL clients use, with the path `/oauth-issuer`. That one URL is what you register at the IdP. There is no discovery for the downstream IdP: set `authorize_url` and `token_url` explicitly.
+
+> **Public IdP clients work.** Leave out `client_secret` and the issuer authenticates to the IdP with PKCE alone. It sends PKCE (S256) to the IdP on every login by default, with or without a secret; `"pkce": "public_only"` is only for an IdP that rejects PKCE from a confidential client.
+
+> **Set `incoming_clients.allowed_redirect_uris`.** Without it the issuer accepts the shared client ID with *any* `redirect_uri`, so an authorization code could be sent to a destination you don't own; the controller logs a warning at startup when it is unset. Loopback `http://localhost` entries match regardless of port, but `localhost` does not match `127.0.0.1`, so list both hostnames. MCP Inspector registers both `/oauth/callback` and `/oauth/callback/debug`, so list both.
+
+**Route `/oauth-issuer` to the controller.** The issuer runs on the controller, not in the proxy. Every issuer URL, including the IdP callback `/oauth-issuer/callback/downstream`, arrives at the gateway first, and the proxy has no handler for it. Without this route the user logs in at the IdP and lands on a `404`. One prefix route covers `/authorize`, `/token`, `/register` and both callbacks. Don't rewrite the path, and don't put a bearer-token policy on it: the browser login and callbacks arrive without a token.
 
 ```yaml
-# Route /oauth-issuer/* on the gateway to the controller. Same namespace: target the Service directly.
-# Other namespaces: an AgentgatewayBackend with static host enterprise-agentgateway.agentgateway-system.svc.cluster.local:7777.
+# The controller's issuer/STS listener, addressable from any namespace
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata:
+  name: oauth-issuer-backend
+  namespace: agentgateway-system
+spec:
+  static:
+    host: enterprise-agentgateway.agentgateway-system.svc.cluster.local
+    port: 7777
+---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -949,23 +969,28 @@ spec:
     - name: agentgateway-proxy
   rules:
     - matches: [{path: {type: PathPrefix, value: /oauth-issuer}}]
-      backendRefs: [{name: enterprise-agentgateway, port: 7777}]
+      backendRefs:
+        - group: agentgateway.dev
+          kind: AgentgatewayBackend
+          name: oauth-issuer-backend
 ```
+
+> **Shortcut:** when the HTTPRoute lives in the controller's namespace, `backendRefs: [{name: enterprise-agentgateway, port: 7777}]` works without the extra backend. The `AgentgatewayBackend` form works from any namespace, which is why the docs use it.
 
 **One-time IdP setup** (per Posta's Entra walkthrough — adapt to your IdP):
 
 1. Create an IdP application (Entra App Registration, Auth0 Application, Okta App) representing the agentgateway.
 2. Expose an API scope (e.g., `mcp_access`) and make sure tokens for the shared client carry an audience your policy can check (Keycloak: audience mapper; Auth0: tenant default audience; Okta: the authorization server's audience).
-3. Register **both** `…/oauth-issuer/callback/downstream` and `…/oauth-issuer/callback/upstream` as redirect URIs.
+3. Register `…/oauth-issuer/callback/downstream` as the redirect URI. Downstream-only login needs just this one (verified on v2026.12.1 with Keycloak). `…/oauth-issuer/callback/upstream` is registered with each **upstream provider** in the chained variant; the Auth0 and Okta labs below, from an earlier release, registered both at the IdP.
 4. Pre-consent known clients. VS Code's baked-in MCP client ID is `aebc6443-996d-45c2-90f0-388ff96faa56` — useful for pre-consenting.
 
 ### Shared setup: the MCP backend
 
-The same JWT-validation shape as [MCP OAuth + DCR](#mcp-oauth-with-dynamic-client-registration-oss) with one critical annotation that flips the authorization-server metadata to point at the gateway's issuer. Use `backend.mcp.authentication` here (on the backend, not route-level `jwtAuthentication.mcp`): that is the shape the issuer uses to discover brokered resources.
+The same JWT-validation shape as [MCP OAuth + DCR](#mcp-oauth-with-dynamic-client-registration-oss) with one critical annotation that flips the authorization-server metadata to point at the gateway's issuer. Use `backend.mcp.authentication` here (on the backend, not route-level `jwtAuthentication.mcp`), and make the backend an **`EnterpriseAgentgatewayBackend`**: the issuer registers brokered resources only from an `EnterpriseAgentgatewayBackend` or an `EnterpriseAgentgatewayPolicy`. On a plain `AgentgatewayBackend` with no enterprise policy attached, discovery and `/register` still look right, but the login fails at `/oauth-issuer/authorize` with `400 invalid_request`.
 
 ```yaml
-apiVersion: agentgateway.dev/v1alpha1
-kind: AgentgatewayBackend
+apiVersion: enterpriseagentgateway.solo.io/v1alpha1
+kind: EnterpriseAgentgatewayBackend
 metadata:
   name: github
 spec:
@@ -995,7 +1020,7 @@ spec:
           scopesSupported:      [api://<idp-client-id>/agentgateway]
 ```
 
-The HTTPRoute for the MCP server must match `/mcp/github` **and** the two `/.well-known/oauth-*-server/mcp/github` discovery paths.
+The HTTPRoute for the MCP server must match `/mcp/github` **and** the two discovery paths, `/.well-known/oauth-protected-resource/mcp/github` and `/.well-known/oauth-authorization-server/mcp/github`, with `backendRefs` pointing at the backend (`group: enterpriseagentgateway.solo.io`, `kind: EnterpriseAgentgatewayBackend`). `resource` and `authorizationServers` are both the public MCP URL, written exactly as clients reach it.
 
 ### Variant A — Downstream-only (gateway-brokered DCR for Auth0 / Okta / Entra)
 
@@ -1014,9 +1039,9 @@ sequenceDiagram
     GW-->>MCP: AS metadata — registration_endpoint, authorize_url, token_url<br/>all point at gateway's /oauth-issuer/*
     MCP->>GW: POST /oauth-issuer/register (RFC 7591 DCR)
     Note over GW: Gateway-brokered DCR — returns the pre-registered client_id<br/>(no call to the IdP, redirect_uri checked against the allowlist)
-    GW-->>MCP: client_id (+ client_secret)
+    GW-->>MCP: client_id (the pre-registered IdP client)
     MCP->>GW: GET /oauth-issuer/authorize (PKCE)
-    GW-->>MCP: 302 to IdP /authorize<br/>(using downstream_server.client_id/secret)
+    GW-->>MCP: 302 to IdP /authorize<br/>(downstream_server.client_id, with its own PKCE challenge)
     User->>IdP: SSO login
     IdP-->>GW: Callback /oauth-issuer/callback/downstream (code)
     GW->>IdP: POST /token (code -> JWT)
@@ -1031,7 +1056,7 @@ sequenceDiagram
 
 The DCR substitution at step 3 is the whole point: `registration_endpoint` resolves to the gateway, not the IdP, so MCP clients never hit the IdP's management-API DCR. Only the **registration** is shared — every user still logs in at the IdP as themselves.
 
-> **Verified (v2026.9.3) with Keycloak as the IdP:** `/.well-known/oauth-authorization-server/<path>` for the MCP resource returns `authorization_endpoint`, `token_endpoint`, and `registration_endpoint` all pointing at the gateway's `/oauth-issuer/*`; `POST /oauth-issuer/register` returns the pre-registered `client_id` without calling the IdP; a registration with a redirect URI outside `incoming_clients.allowed_redirect_uris` is refused with `invalid_redirect_uri`; the authorization-code + PKCE flow redirects to Keycloak, returns through `/oauth-issuer/callback/downstream`, and the token handed to the client is the **IdP-issued JWT** (`iss` = Keycloak, `azp` = the shared client), which the MCP backend accepts. The one thing to get right is `audiences`: it must match what the IdP mints for the shared client.
+> **Verified (v2026.12.1) with Keycloak as the IdP** ([`verification/tests/11b-brokered-kind.sh`](verification/tests/11b-brokered-kind.sh), on a kind cluster): `/.well-known/oauth-authorization-server/<path>` for the MCP resource returns `authorization_endpoint`, `token_endpoint`, and `registration_endpoint` all pointing at the gateway's `/oauth-issuer/*`; `POST /oauth-issuer/register` returns the pre-registered `client_id` without calling the IdP; the authorization-code + PKCE flow redirects to Keycloak, returns through `/oauth-issuer/callback/downstream`, and the token handed to the client is the **IdP-issued JWT** (`iss` = Keycloak, `azp` = the shared client) with a refresh token, which the MCP backend accepts. The same flow passes with a **public** IdP client (no secret, Keycloak requiring PKCE S256), with the issuer route in either form, and returns `404` on the callback when the route is missing. The one thing to get right is `audiences`: it must match what the IdP mints for the shared client. A registration whose redirect URI is outside `incoming_clients.allowed_redirect_uris` is refused with `invalid_redirect_uri`.
 
 #### Per-IdP notes (Auth0 vs Okta)
 
@@ -1070,8 +1095,8 @@ metadata:
   namespace: default
 spec:
   targetRefs:
-    - group: agentgateway.dev
-      kind: AgentgatewayBackend
+    - group: enterpriseagentgateway.solo.io
+      kind: EnterpriseAgentgatewayBackend
       name: github
   backend:
     entElicitation:
@@ -1098,8 +1123,8 @@ metadata:
   namespace: default
 spec:
   targetRefs:
-    - group: agentgateway.dev
-      kind: AgentgatewayBackend
+    - group: enterpriseagentgateway.solo.io
+      kind: EnterpriseAgentgatewayBackend
       name: gitlab
   backend:
     entElicitation:
@@ -1176,7 +1201,7 @@ sequenceDiagram
     GW-->>MCP: Response
 ```
 
-> **Verified (v2026.9.3)** with Keycloak as the downstream IdP and a second Keycloak realm standing in for the upstream SaaS provider: the MCP client is sent to `/oauth-issuer/authorize` → Keycloak login → consent page → upstream provider login → `/oauth-issuer/callback/upstream` → back to the client with a code → token. A subsequent `tools/call` reaches the MCP server with `Authorization: Bearer <upstream token>` (`iss` = the upstream provider, user = the logged-in user), and the MCP client never sees that token. Both the static-client (B1) and DCR (B2) shapes work. `entElicitation.brokered` configures the provider and the consent flow; `entTokenExchange.solo.elicitation: {}` is what looks up and injects the stored token on each request, so include both.
+> **Verified (v2026.9.3; not re-run end to end on v2026.12.1, where only the policy attaching to an `EnterpriseAgentgatewayBackend` was checked)** with Keycloak as the downstream IdP and a second Keycloak realm standing in for the upstream SaaS provider: the MCP client is sent to `/oauth-issuer/authorize` → Keycloak login → consent page → upstream provider login → `/oauth-issuer/callback/upstream` → back to the client with a code → token. A subsequent `tools/call` reaches the MCP server with `Authorization: Bearer <upstream token>` (`iss` = the upstream provider, user = the logged-in user), and the MCP client never sees that token. Both the static-client (B1) and DCR (B2) shapes work. `entElicitation.brokered` configures the provider and the consent flow; `entTokenExchange.solo.elicitation: {}` is what looks up and injects the stored token on each request, so include both.
 
 #### How the chained variant differs from the lazy patterns
 
