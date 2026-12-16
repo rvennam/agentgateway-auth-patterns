@@ -1,0 +1,15 @@
+== 13-validate on oss: 1.7.0
+PASS [valid] Entra OBO via oauthTokenExchange grantType jwtBearer
+PASS [valid] mcpAuthentication provider: {auth0: {}}
+PASS [valid] mcpAuthentication provider: {okta: {}}
+PASS [valid] mcpAuthentication provider: {entra: {}}
+PASS [valid] mcpAuthentication provider: {descope: {}}
+PASS [valid] mcpAuthentication provider: {authentik: {}}
+PASS [rejected] mcpAuthentication provider as a K8s-style string (Keycloak) :: Error: binds[0].listeners[0].routes[0].policies.mcpAuthentication.provider: unknown variant `Keycloak`, expected one of `auth0`, `keycloak`, `okta`, `descope`, `authentik`, `entra` at line 7 column 168
+PASS [rejected] K8s field name jwtAuthentication (standalone: jwtAuth) :: Error: binds[0].listeners[0].routes[0].policies: unknown field `jwtAuthentication`, expected one of `requestHeaderModifier`, `responseHeaderModifier`, `requestRedirect`, `urlRewrite`, `requestMirror`, `directResponse`, `
+PASS [rejected] K8s field name apiKeyAuthentication (standalone: apiKey) :: Error: binds[0].listeners[0].routes[0].policies: unknown field `apiKeyAuthentication`, expected one of `requestHeaderModifier`, `responseHeaderModifier`, `requestRedirect`, `urlRewrite`, `requestMirror`, `directResponse`
+PASS [rejected] K8s-cased enum mode: Strict (standalone: strict) :: Error: binds[0].listeners[0].routes[0].policies: unknown variant `Strict`, expected one of `strict`, `optional`, `permissive` at line 7 column 9
+PASS [rejected] K8s field grpc.contextExtensions (standalone: grpc.context) :: Error: binds[0].listeners[0].routes[0].policies.extAuthz: unknown field `contextExtensions`, expected `context` or `metadata` at line 7 column 19
+PASS [rejected] K8s backendAuth.secretRef (standalone: key / key.value.file) :: Error: binds[0].listeners[0].routes[0].policies: data did not match any variant of untagged enum BackendAuthCompat at line 7 column 9
+-- oidc without OIDC_COOKIE_SECRET: Error: OIDC_COOKIE_SECRET is required when oidc is configured
+== 13-validate [oss]: PASS=12 FAIL=0

@@ -1,0 +1,35 @@
+== 11b-brokered-upstream-dcr on ent: v2026.12.1
+-- STS startup: "msg":"MCP resource paths declared as issuer-proxy handled","component":"tokenexchange","paths":["/mcp/down","/mcp/up"] "msg":"elicitation resource configured","component":"tokenexchange","resource":"upstream-saas","mcp_resource":"/mcp/up","credential_source":"" "msg":"OAuth issuer endpoints","component":"tokenexchange","base_url":"http://127.0.0.1:13000/oauth-issuer","route_prefix":"/oauth-issuer","metadata":"http://127.0.0.1:13000/oauth-issuer/.we 
+-- /mcp/down AS metadata: {"issuer":"http://127.0.0.1:13000/mcp/down","authorization_endpoint":"http://127.0.0.1:13000/oauth-issuer/authorize","token_endpoint":"http://127.0.0.1:13000/oauth-issuer/token","registration_endpoint":"http://127.0.0.1:13000/oauth-issuer/register"}
+PASS /mcp/down: authorization_servers points at the gateway resource
+PASS /mcp/down: authorize/token/register all at /oauth-issuer
+-- register: {"client_id":"agw","token_endpoint_auth_method":"none"}
+PASS /mcp/down: gateway-brokered DCR returns the shared pre-registered client (agw)
+PASS /mcp/down: redirect URI outside allowedRedirectUris refused (invalid_redirect_uri)
+-- login form 1 at realm authtest
+-- flow ended at: http://localhost:6274/oauth/callback?code=8QNrOu23W-j3xL2dEjgsrikA0HfJvOMHxGj7DgmsL8o%3D&iss=http%3A%2F%2F127.
+PASS /mcp/down: client redirect carries a code
+-- token handed to the MCP client: {"iss":"http://localhost:18080/keycloak/realms/authtest","azp":"agw","aud":["authtest-mcp","mcp-tool-server","account"],"preferred_username":"alice"}
+PASS Variant A: one interactive login (downstream only)
+PASS Variant A: client receives the IdP-issued JWT (iss = Keycloak authtest, azp = agw)
+PASS [200] Variant A: MCP initialize with that token -> 200
+PASS [401] Variant A: no token -> 401
+-- /mcp/up AS metadata: {"issuer":"http://127.0.0.1:13000/mcp/up","authorization_endpoint":"http://127.0.0.1:13000/oauth-issuer/authorize","token_endpoint":"http://127.0.0.1:13000/oauth-issuer/token","registration_endpoint":"http://127.0.0.1:13000/oauth-issuer/register"}
+PASS /mcp/up: authorization_servers points at the gateway resource
+PASS /mcp/up: authorize/token/register all at /oauth-issuer
+-- register: {"client_id":"agw","token_endpoint_auth_method":"none"}
+PASS /mcp/up: gateway-brokered DCR returns the shared pre-registered client (agw)
+PASS /mcp/up: redirect URI outside allowedRedirectUris refused (invalid_redirect_uri)
+-- login form 1 at realm authtest
+-- login form 2 at realm upstream
+-- flow ended at: http://localhost:6274/oauth/callback?code=MX1sOByqW7JadsHSCuJVzeGnq-VB_zGBnkNrfNPVxKs%3D&iss=http%3A%2F%2F127.
+PASS /mcp/up: client redirect carries a code
+-- token handed to the MCP client: {"iss":"http://localhost:18080/keycloak/realms/authtest","azp":"agw","aud":["authtest-mcp","mcp-tool-server","account"],"preferred_username":"alice"}
+PASS Variant B: two interactive logins (downstream, then upstream)
+-- MCP server received Authorization from: {"iss":"http://localhost:18080/keycloak/realms/upstream","azp":"99fa8675-d426-41e4-a461-d4ea0dac9b0e","preferred_username":null}  raw={"authorization": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCIgOiAiSldUIiwia2lkIiA6ICJMenRXWENDZ2lOTURXOS1qOFRpYnlPZkp2aDFzSFNkaERKRU52aUxVUzBjIn0.eyJleHAiOjE3OTc0NDk4MD
+PASS Variant B (upstream DCR): MCP server gets the UPSTREAM realm's token, issued to a dynamically registered client
+-- STS: "msg":"resolved DCR upstream client id"
+PASS Variant B: the MCP client never held the upstream token
+-- bob, nothing banked: HTTP 400 {"url":"http://localhost:18080/keycloak/realms/upstream/protocol/openid-connect/auth?client_id=33976517-607a-410c-9305-eac3b324c4d8&code_challenge=Vvej8oRM9E60lJoGLJfH9JFYBSn4TxItZmROf0Wer24&code_chal
+PASS Variant B: user with no banked upstream token gets 400 + upstream authorize URL
+== 11b-brokered-upstream-dcr [ent]: PASS=18 FAIL=0

@@ -1,0 +1,63 @@
+# Config behind the UI screenshots in README_standalone.md (Enterprise v2026.12.1). Needs ./setup.sh for Keycloak, httpbin and the MCP server.
+#   SESSION_KEY=$$(openssl rand -hex 32) agentgateway -f ui-demo.yaml   ->  http://127.0.0.1:14000/ui
+config:
+  adminAddr: 127.0.0.1:25000
+  statsAddr: 127.0.0.1:25020
+  readinessAddr: 127.0.0.1:25021
+  database:
+    url: /tmp/agw-ui-demo.db
+gateways:
+  default:
+    port: 14000
+    bindAddress: 127.0.0.1
+ui: {}
+llm:
+  policies:
+    apiKey:
+      mode: strict
+      keys:
+      - key: k-7f0a3c91
+        metadata: {user: alice@example.com, team: platform, tier: paid}
+      - key: k-2b9d4e17
+        metadata: {user: bob@example.com, team: research, tier: free}
+  providers:
+  - name: openai
+    provider: {custom: {providerOverride: openai, formats: [{type: completions}]}}
+    params: {baseUrl: http://127.0.0.1:18000/v1}
+  models:
+  - name: gpt-4o-mini
+    provider: {reference: openai}
+mcp:
+  policies:
+    mcpAuthentication:
+      mode: strict
+      issuer: http://localhost:18080/keycloak/realms/authtest
+      audiences: [authtest-mcp]
+      jwks: {url: http://localhost:18080/keycloak/realms/authtest/protocol/openid-connect/certs}
+      provider: {keycloak: {}}
+      resourceMetadata:
+        resource: http://127.0.0.1:14000/mcp
+        scopesSupported: [openid, profile]
+        bearerMethodsSupported: [header]
+  targets:
+  - name: tools
+    mcp: {host: 127.0.0.1, port: 13002, path: /mcp}
+binds:
+- port: 13000
+  listeners:
+  - routes:
+    - name: jwt-api
+      matches: [{path: {pathPrefix: /api/}}]
+      policies:
+        urlRewrite: {path: {prefix: /}}
+        jwtAuth:
+          mode: strict
+          issuer: http://localhost:18080/keycloak/realms/authtest
+          audiences: [authtest-mcp]
+          jwks: {url: http://localhost:18080/keycloak/realms/authtest/protocol/openid-connect/certs}
+        authorization:
+          rules:
+          - allow: 'jwt.preferred_username == "alice"'
+        backendAuth:
+          passthrough: {}
+      backends: [{host: 127.0.0.1:18000}]

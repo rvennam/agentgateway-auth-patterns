@@ -1,0 +1,10 @@
+== 00-defaults on oss: 1.7.0
+-- jwt, no mode, no credential: 200   bad credential: 401
+-- apikey, no mode, no credential: 200   bad credential: 401
+-- basic, no mode, no credential: 200   bad credential: 200
+-- mcpAuthentication, no mode, no token: 401
+PASS [200] jwtAuth without mode admits a request with no token (default optional)
+PASS [200] apiKey without mode admits a request with no key (default optional)
+PASS [200] basicAuth without mode admits a request with no credentials (default optional)
+PASS [401] mcpAuthentication without mode rejects a request with no token
+== 00-defaults [oss]: PASS=4 FAIL=0

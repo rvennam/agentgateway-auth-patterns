@@ -1,0 +1,14 @@
+== 04-jwt on ent: v2026.12.1
+PASS [401] remote JWKS: no token -> 401
+PASS [401] remote JWKS: garbage -> 401
+PASS [200] remote JWKS: Keycloak alice -> 200
+-- Authorization at backend (default strips JWT): <none>
+PASS [401] remote JWKS: wrong audience (minted, other issuer) -> 401
+PASS [200] multi: inline JWKS, sub=agent-service -> 200
+PASS [403] multi: inline JWKS, sub=someone -> 403 (CEL)
+PASS [401] multi: inline JWKS, expired -> 401
+PASS [200] multi: Keycloak alice (tier=paid) -> 200
+PASS [403] multi: Keycloak bob (tier=free) -> 403 (CEL)
+PASS [200] file JWKS + preserveToken -> 200
+PASS preserveToken forwards the original JWT to the backend
+== 04-jwt [ent]: PASS=11 FAIL=0

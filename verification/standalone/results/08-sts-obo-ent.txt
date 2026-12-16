@@ -1,0 +1,23 @@
+== 08-sts-obo on ent: v2026.12.1
+-- discovery: {"issuer":"http://127.0.0.1:17777","token_endpoint":"http://127.0.0.1:17777/oauth2/token","jwks_uri":null,"grant_types_supported":["urn:ietf:params:oauth:grant-type:token-exchange"]}
+PASS JWKS published
+PASS impersonation (Keycloak subject, no actor) -> token
+-- impersonated: {"token_type":"Bearer","issued_token_type":"urn:ietf:params:oauth:token-type:jwt","expires_in":599} claims={"aud":"mcp-tool-server","email":"alice@example.com","exp":1797446781,"iat":1797446181,"iss":"http://127.0.0.1:17777","nbf":1797446181,"scope":"openid authtest email profile","sub":"fd410c84-7bf4-4fd7-8c03-9b4fbcc33e3a","tier":"paid"}
+PASS impersonation: iss = STS, sub preserved, aud = requested, no act
+PASS allowedSubjectClaims propagates email/tier only
+PASS /token is an alias of /oauth2/token
+PASS delegation (may_act names the actor) -> token
+-- delegated: {"token_type":"Bearer","issued_token_type":"urn:ietf:params:oauth:token-type:jwt"} act={"iss":"https://authtest.example","sub":"system:serviceaccount:authtest:agent-runtime"}
+PASS delegation: act.sub = agent
+-- token_type on delegation response: Bearer
+-- actor not in may_act: {"error":"unauthorized_client","error_description":"delegation not authorized: oauth error: actor subject spiffe://example/rogue does not match may_act claim"}
+PASS actor not named in may_act -> refused
+-- subject without may_act: {"error":"unauthorized_client","error_description":"delegation not authorized: oauth error: subject token does not contain may_act claim"}
+PASS subject without may_act + actor -> refused
+-- hop2: {"error":null,"error_description":null} act={"act":{"iss":"https://authtest.example","sub":"system:serviceaccount:authtest:agent-runtime"},"iss":"https://authtest.example","sub":"spiffe://example/agent-2"}
+PASS second hop nests act.act
+-- scalar may_act, second hop: {"error":"unauthorized_client"}
+PASS scalar may_act authorizes exactly one hop
+PASS issued lifetime capped by subject expiry (<=60s, tokenExpiration is 10m): 60s
+PASS [400] garbage subject -> 4xx
+== 08-sts-obo [ent]: PASS=13 FAIL=0

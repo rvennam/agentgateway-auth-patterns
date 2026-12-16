@@ -1,0 +1,17 @@
+== 01-apikey on oss: 1.7.0
+PASS [401] no key -> 401
+PASS [401] bad key -> 401
+PASS [401] x-api-key header ignored by default (default location is Authorization: Bearer) -> 401
+PASS [200] key with metadata via Authorization: Bearer -> 200
+PASS [200] hashed key (keyHash) -> 200
+-- Authorization seen by backend with alice key: <none>
+PASS [body !~ /k-alice/] key is stripped before the backend
+PASS [200] x-api-key alice (tier=paid) -> 200
+PASS [403] x-api-key ci (tier=internal) -> 403 by CEL
+PASS [403] x-api-key bob (no metadata) -> 403 by CEL
+PASS [401] Bearer alice when location=x-api-key -> 401
+PASS [body~/"X-User-Id":\s*\[\s*"alice@example.com"/] metadata stamped into x-user-id for the backend
+PASS [200] optional: no key -> 200
+PASS [401] optional: bad key -> 401
+PASS [200] optional: good key -> 200
+== 01-apikey [oss]: PASS=14 FAIL=0

@@ -1,0 +1,9 @@
+== 03-extauth on ent: v2026.12.1
+PASS [403] HTTP: no token -> 403
+PASS [200] HTTP: x-ext-token letmein -> 200
+PASS [200] HTTP: Authorization: Bearer letmein -> 200
+PASS [body~/"Authorization":\s*\[\s*"Bearer from-ext-authz".*"X-Ext-User":\s*\[\s*"alice@ext"/] HTTP: auth-service headers copied onto the backend request
+PASS [403] gRPC: no header -> 403
+PASS [200] gRPC: x-ext-authz: allow -> 200
+PASS [403] gRPC: x-ext-authz: deny -> 403
+== 03-extauth [ent]: PASS=7 FAIL=0

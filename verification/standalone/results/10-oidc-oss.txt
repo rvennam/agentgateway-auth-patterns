@@ -1,0 +1,17 @@
+== 10-oidc on oss: 1.7.0
+PASS [302] unauthenticated browser navigation -> 302 to the IdP
+PASS [401] unauthenticated fetch (Sec-Fetch-Mode: cors) -> 401, not a redirect
+-- after login: http://127.0.0.1:13000/get 200; gateway cookies: 
+PASS login completes and lands back on the app (expect 200)
+PASS [body~/"X-User-Email":\s*\[\s*"alice@example.com"/] login claims available to CEL (jwt.email -> header)
+-- backend sees: Authorization=<none>  Cookie="none"
+PASS [302] default credentials=session: bearer without a session -> redirected to login
+PASS [200] sessionOrBearer: bearer with aud=clientId (ID token) -> 200
+PASS [401] sessionOrBearer: access token whose aud lacks the clientId -> 401
+-- after login: http://127.0.0.1:13000/get 200; gateway cookies: 
+PASS login completes and lands back on the app (expect 200)
+-- after login: http://127.0.0.1:13000/get 400; gateway cookies: 
+PASS login completes and lands back on the app (expect 400)
+PASS OSS: OIDC session -> Keycloak exchange fails: session holds only the ID token
+-- OSS OIDC -> Keycloak exchange: HTTP 400; backend got ; error="invalid request"
+== 10-oidc [oss]: PASS=10 FAIL=0

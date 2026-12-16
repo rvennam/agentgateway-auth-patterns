@@ -1,0 +1,18 @@
+== 09-proxy-exchange on ent: v2026.12.1
+-- kc-exchange backend got: {"iss":"http://localhost:18080/keycloak/realms/authtest","aud":"mcp-tool-server","azp":"authtest-mcp","preferred_username":"alice"}
+PASS Keycloak exchange: backend gets aud=mcp-tool-server, azp=authtest-mcp
+PASS Keycloak exchange with preserveToken + default source works
+PASS [400] default source after jwtAuth stripped the bearer -> error
+-- kcstripped body: invalid request
+PASS [401] Keycloak exchange: no user token -> 401 before any exchange
+-- STS impersonation backend got: {"iss":"http://127.0.0.1:17777","aud":"my-agent","sub":"fd410c84-7bf4-4fd7-8c03-9b4fbcc33e3a","email":"alice@example.com","act":null}
+PASS STS impersonation (CEL source): iss=STS, aud=my-agent, no act
+PASS STS impersonation (allowSubjectTokenFromClaims): aud=my-agent
+-- delegation via proxy: HTTP 200; act={"iss":"https://authtest.example","sub":"system:serviceaccount:authtest:agent-runtime"}; body={   "args": {},   "headers": {     "Accept": [       "*/*"     ],     "Authorization": [       "Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6IlJENXpLVjhIOWRUNmtkcU1QaUU5U
+PASS STS delegation through the proxy: backend gets act.sub = the agent, sub = the user
+PASS STS delegation via proxy: actor not in may_act -> refused (HTTP 403)
+PASS legacy backendAuth.tokenExchange + STS_URI fails standalone with 503
+-- legacy tokenExchange exchangeOnly + STS_URI: HTTP 503  internal error
+-- legacy gw log: 2026-12-16T18:36:30.358737Z	error	proxy::ent_token_exchange	Token exchange request failed: service not found	connection.id=1 request.id=1
+2026-12-16T18:36:30.358980Z	error	request gateway=default/default listener=listener0 route=default/route0 src.addr=127.0.0.1:57559 http.method=GET http.host=127.0.0.1 http.path=/get http.version=HTTP/1.1 http.status=503 jwt.sub=fd410c84-7bf4-4fd7-8c03-9b4fbcc33e3a protocol=http error="processing fai
+== 09-proxy-exchange [ent]: PASS=9 FAIL=0

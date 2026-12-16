@@ -1,0 +1,17 @@
+== 06-upstream on oss: 1.7.0
+PASS jwtAuth alone strips the JWT before the backend
+PASS passthrough: backend receives the original JWT
+PASS [401] passthrough (mode: strict): no token -> 401 at the gateway
+PASS [200] jwtAuth with no mode set: no token -> 200 (standalone default is optional)
+-- key: 'Bearer sk-prefixed' reaches the backend as: Bearer Bearer sk-prefixed
+PASS backendAuth.key adds Bearer itself: a 'Bearer sk-' value double-prefixes
+PASS static inline key replaces the user JWT
+PASS static key from file
+PASS [body~/"X-Api-Key":\s*\[\s*"k-upstream-123"/] static key in x-api-key header (raw value)
+PASS claim map (transformation): tier=paid
+PASS claim map (transformation): tier=free
+PASS claim map (transformation): tier=internal
+PASS claim map (transformation): no tier claim -> free-key via has()
+PASS claim map (backendAuth.key.expression): tier=paid
+PASS claim map (backendAuth.key.expression): tier=free
+== 06-upstream [oss]: PASS=14 FAIL=0

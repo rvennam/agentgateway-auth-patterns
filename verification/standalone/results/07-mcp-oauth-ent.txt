@@ -1,0 +1,26 @@
+== 07-mcp-oauth on ent: v2026.12.1
+PASS [401] streamable-HTTP target: initialize without token -> 401
+-- 401 WWW-Authenticate: www-authenticate: Bearer resource_metadata="http://127.0.0.1:13000/.well-known/oauth-protected-resource/mcp"
+-- protected-resource: {"resource":"http://127.0.0.1:13000/mcp","authorization_servers":["http://127.0.0.1:13000/mcp"],"mcp_protocol_version":"2025-06-18","resource_type":"mcp-server","bearer_methods_supported":["header"],"scopes_supported":["openid","profile","offline_access"]}
+-- auth-server metadata: {"issuer":"http://127.0.0.1:13000/mcp","authorization_endpoint":"http://localhost:18080/keycloak/realms/authtest/protocol/openid-connect/auth","token_endpoint":"http://localhost:18080/keycloak/realms/authtest/protocol/openid-connect/token","registration_endpoint":"http://127.0.0.1:13000/.well-known/oauth-authorization-server/mcp/client-registration"}
+PASS streamable-HTTP target: registration_endpoint is the gateway's proxy
+-- DCR -> client_id=f3662dcf-db28-422e-82bf-50d4be861c90
+PASS streamable-HTTP target: anonymous DCR returned a client_id
+PASS streamable-HTTP target: auth-code + PKCE with the DCR client yields a token
+-- token claims: {"iss":"http://localhost:18080/keycloak/realms/authtest","aud":["authtest-mcp","account"],"azp":"f3662dcf-db28-422e-82bf-50d4be861c90","preferred_username":"alice"}
+PASS [200] streamable-HTTP target: initialize with DCR-client token -> 200
+PASS [401] streamable-HTTP target: token from another issuer -> 401
+PASS [404] without the .../client-registration match, the advertised DCR endpoint 404s
+PASS [body~/access-control-allow-origin/] CORS preflight answered
+PASS [401] stdio target (README example): initialize without token -> 401
+-- 401 WWW-Authenticate: www-authenticate: Bearer resource_metadata="http://127.0.0.1:13000/.well-known/oauth-protected-resource/mcp"
+-- protected-resource: {"resource":"http://127.0.0.1:13000/mcp","authorization_servers":["http://127.0.0.1:13000/mcp"],"mcp_protocol_version":"2025-06-18","resource_type":"mcp-server","bearer_methods_supported":["header"],"scopes_supported":["openid","profile","offline_access"]}
+-- auth-server metadata: {"issuer":"http://127.0.0.1:13000/mcp","authorization_endpoint":"http://localhost:18080/keycloak/realms/authtest/protocol/openid-connect/auth","token_endpoint":"http://localhost:18080/keycloak/realms/authtest/protocol/openid-connect/token","registration_endpoint":"http://127.0.0.1:13000/.well-known/oauth-authorization-server/mcp/client-registration"}
+PASS stdio target (README example): registration_endpoint is the gateway's proxy
+-- DCR -> client_id=ebf1b8b3-c3e9-41ec-b314-73218b91d507
+PASS stdio target (README example): anonymous DCR returned a client_id
+PASS stdio target (README example): auth-code + PKCE with the DCR client yields a token
+-- token claims: {"iss":"http://localhost:18080/keycloak/realms/authtest","aud":["authtest-mcp","account"],"azp":"ebf1b8b3-c3e9-41ec-b314-73218b91d507","preferred_username":"alice"}
+PASS [200] stdio target (README example): initialize with DCR-client token -> 200
+PASS [401] stdio target (README example): token from another issuer -> 401
+== 07-mcp-oauth [ent]: PASS=14 FAIL=0

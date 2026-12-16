@@ -1,0 +1,15 @@
+== 05-tls on oss: 1.7.0
+PASS [000] mTLS: no client cert -> handshake refused (000)
+PASS [000] mTLS: cert from untrusted CA -> refused (000)
+PASS [200] mTLS: CA-signed client cert -> 200
+PASS [body !~ /client.example|spiffe|x-forwarded-client/] client cert identity not forwarded as a header by default
+PASS [200] backendTLS root+hostname -> 200
+PASS [body~/"tls":"ok"/] backend saw TLS
+PASS [503] backendTLS with wrong CA -> 503
+-- wrong CA body: upstream connection failed
+PASS [200] backendTLS insecure: true -> 200
+PASS [200] backendTLS {} (system roots) to httpbin.org -> 200
+PASS [200] one-way TLS (no root): no client cert -> 200
+PASS [200] mTLS + CEL on source.spiffeId -> 200
+PASS [body~/"X-Client-Cn":\s*\[\s*"client"/] source.subjectCn stamped into x-client-cn
+== 05-tls [oss]: PASS=12 FAIL=0

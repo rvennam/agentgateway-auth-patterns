@@ -1,0 +1,3 @@
+== 12-elicitation on ent: v2026.12.1
+PASS interactive elicitation is rejected at STS startup: entElicitations.resources[jira]: interactive elicitation is not yet supported in standalone mode; use brokered
+== 12-elicitation [ent]: PASS=1 FAIL=0

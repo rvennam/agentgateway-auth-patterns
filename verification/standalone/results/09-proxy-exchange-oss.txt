@@ -1,0 +1,8 @@
+== 09-proxy-exchange on oss: 1.7.0
+-- kc-exchange backend got: {"iss":"http://localhost:18080/keycloak/realms/authtest","aud":"mcp-tool-server","azp":"authtest-mcp","preferred_username":"alice"}
+PASS Keycloak exchange: backend gets aud=mcp-tool-server, azp=authtest-mcp
+PASS Keycloak exchange with preserveToken + default source works
+PASS [400] default source after jwtAuth stripped the bearer -> error
+-- kcstripped body: invalid request
+PASS [401] Keycloak exchange: no user token -> 401 before any exchange
+== 09-proxy-exchange [oss]: PASS=4 FAIL=0

@@ -1,0 +1,13 @@
+== 02-basic on oss: 1.7.0
+PASS [401] file htpasswd: no creds -> 401
+PASS [body~/realm="agentgateway"/] 401 carries WWW-Authenticate realm
+PASS [401] file htpasswd: wrong password -> 401
+PASS [200] file htpasswd: alice (APR1) -> 200
+PASS [200] file htpasswd: bob (bcrypt) -> 200
+-- Authorization seen by backend for alice: <none>
+PASS [200] inline htpasswd ($$-escaped) + optional: no creds -> 200
+PASS [401] inline htpasswd + optional: wrong password -> 401
+PASS [200] inline htpasswd + optional: alice -> 200
+PASS [200] inline htpasswd + optional: bob -> 200
+PASS [rejected] inline htpasswd with raw $ is rejected at load: Error: error looking key 'apr1' up: environment variable not found
+== 02-basic [oss]: PASS=10 FAIL=0
