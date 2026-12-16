@@ -450,8 +450,6 @@ On Kubernetes these patterns use the typed `tokenExchange` / `entTokenExchange` 
 - `allowSubjectTokenFromClaims: true` (Enterprise only), or
 - `jwtAuth.preserveToken: true` (the bearer then also reaches the backend unless the exchange replaces it, which it does).
 
-The legacy Enterprise field `backendAuth.tokenExchange: {mode: exchangeOnly}` passes `--validate-only` standalone but fails every request (`503 service not found`) because it resolves the STS as a Kubernetes Service. Use `oauthTokenExchange`.
-
 ---
 
 ## Gateway-Mediated OIDC + Token Exchange `[Enterprise]`
@@ -732,7 +730,7 @@ The OSS binary is expected at `~/.agentgateway/bin/agentgateway-oss` and the Ent
 | `01`–`06` | API key, basic, ext_authz (HTTP + gRPC), JWT, mTLS + BackendTLS, passthrough / static / claim mapping |
 | `07-mcp-oauth` | MCP OAuth metadata, DCR through the proxy, PKCE login (streamable HTTP and stdio targets) |
 | `08-sts-obo` | RFC 8693 at the standalone STS: impersonation, delegation, nested `act`, `may_act`, lifetime capping |
-| `09-proxy-exchange` | `oauthTokenExchange` against Keycloak (OSS) and the STS (Enterprise); gateway-driven delegation and legacy-field behavior |
+| `09-proxy-exchange` | `oauthTokenExchange` against Keycloak (OSS) and the STS (Enterprise); gateway-driven delegation |
 | `10-oidc` | Gateway-run OIDC login, `sessionOrBearer`, and OIDC + STS exchange |
 | `11-brokered` | Brokered issuer Variants A and B end to end, including the upstream token reaching the MCP server |
 | `11b-brokered-upstream-dcr` | Variant B with the upstream client registered by DCR (`registrationUrl`) |
